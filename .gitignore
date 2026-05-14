@@ -1,7 +1,3 @@
-# Postiz upstream clone — too large + AGPL-3.0 source we shouldn't redistribute as-is.
-# Our durable changes live in docs/patches/ and docs/.
-postiz-app/
-
 # Node / build artifacts (just in case)
 node_modules/
 .next/
