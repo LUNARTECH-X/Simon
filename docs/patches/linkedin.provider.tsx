@@ -8,61 +8,39 @@ import { Checkbox } from '@gitroom/react/form/checkbox';
 import { Input } from '@gitroom/react/form/input';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useSettings } from '@gitroom/frontend/components/launches/helpers/use.values';
-import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
 import { LinkedinDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/linkedin.dto';
 import { LinkedinPreview } from '@gitroom/frontend/components/new-launch/providers/linkedin/linkedin.preview';
 
+// Document title for PDF posts is now handled by a single global input at the
+// top of the post composer (see manage.modal.tsx). The settings panel here
+// stays focused on per-channel toggles like image carousels — not document
+// metadata that's identical across channels.
 const LinkedInSettings = () => {
   const t = useT();
-  const { watch, register, formState } = useSettings();
-  const { value } = useIntegration();
+  const { watch, register } = useSettings();
   const isCarousel = watch('post_as_images_carousel');
-  // Auto-detect a PDF in the post media — LinkedIn requires a title for document posts
-  const hasPdf = !!value?.[0]?.image?.some?.((m: any) =>
-    typeof m?.path === 'string' && m.path.toLowerCase().endsWith('.pdf')
-  );
-  const needsTitle = isCarousel || hasPdf;
-  const errMessage = (formState as any)?.errors?.carousel_name?.message as
-    | string
-    | undefined;
 
   return (
     <div className="mb-[20px]">
       <Checkbox
         variant="hollow"
         label={t('post_as_images_carousel', 'Post as images carousel')}
-        {...register('post_as_images_carousel', { value: false })}
+        {...register('post_as_images_carousel', {
+          value: false,
+        })}
       />
-      {needsTitle && (
+      {isCarousel && (
         <div className="mt-[10px]">
           <Input
-            label={
-              hasPdf
-                ? t('document_title', 'Document title (required)')
-                : t('carousel_name', 'Carousel slide name')
-            }
-            placeholder={
-              hasPdf ? 'Enter a clear title for your document' : 'slides'
-            }
-            {...register(
-              'carousel_name',
-              hasPdf
-                ? {
-                    required: 'Document title is required for PDF posts',
-                    minLength: { value: 1, message: 'Document title cannot be empty' },
-                  }
-                : {}
-            )}
+            label={t('carousel_name', 'Carousel slide name')}
+            placeholder="slides"
+            {...register('carousel_name')}
           />
-          {hasPdf && errMessage && (
-            <div className="text-red-500 text-[12px] mt-[4px]">{errMessage}</div>
-          )}
         </div>
       )}
     </div>
   );
 };
-
 export default withProvider<LinkedinDto>({
   postComment: PostComment.COMMENT,
   minimumCharacters: [],
@@ -71,14 +49,6 @@ export default withProvider<LinkedinDto>({
   dto: LinkedinDto,
   checkValidity: async (posts, vals) => {
     const [firstPost, ...restPosts] = posts ?? [];
-
-    // Documents (PDFs) require an explicit title — never let "slides" default through
-    const firstHasPdf = !!firstPost?.some((p) =>
-      typeof p?.path === 'string' && p.path.toLowerCase().endsWith('.pdf')
-    );
-    if (firstHasPdf && !(vals?.carousel_name || '').trim()) {
-      return 'Document title is required when uploading a PDF.';
-    }
 
     if (
       vals?.post_as_images_carousel &&

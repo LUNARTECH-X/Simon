@@ -39,6 +39,7 @@ Then visit `http://localhost:4007`.
 | [docs/04-thumbnail-generation.md](docs/04-thumbnail-generation.md) | Generating PDF first-page thumbnails with `pdftoppm`, frontend hook substitution, backfilling existing rows |
 | [docs/05-debugging-techniques.md](docs/05-debugging-techniques.md) | The cache-busting wars: `Cache-Control: immutable`, nginx overrides, `Clear-Site-Data`, why "Disable cache" doesn't actually persist, and how to know when the browser is lying to you |
 | [docs/06-operations.md](docs/06-operations.md) | PM2 zombie processes, the `postiz-restart` recovery script, common breakage patterns |
+| [docs/07-document-posts-ux.md](docs/07-document-posts-ux.md) | The global "Document title" UX for PDF posts, `IsUrl` validator pitfall on localhost thumbnails, planned in-tile progress bar |
 | [docs/patches/](docs/patches/) | Durable source patches (`.ts`/`.tsx` files ready to drop into the Postiz repo) |
 
 ## Architecture map (the parts we touched)
