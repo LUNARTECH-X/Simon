@@ -13,6 +13,9 @@ Durable, source-level patches that survive a Postiz rebuild. Drop these into a f
 | `manage.modal.tsx` | `apps/frontend/src/components/new-launch/manage.modal.tsx` | **NEW UX**: a single global "Document title (required for PDF posts)" input that auto-appears above the editor when a PDF is attached. One title applies to every selected channel at submit time |
 | `store.ts` | `apps/frontend/src/components/new-launch/store.ts` | Adds `pdfDocumentTitle: string` + `setPdfDocumentTitle(...)` to the launch store — the single source of truth used by both UI input and submit-time injection |
 | `media.dto.ts` | `libraries/nestjs-libraries/src/dtos/media/media.dto.ts` | `@IsUrl()` → `@IsUrl({ require_tld: false })` on `thumbnail` field. Required because PDF thumbnails are served from `http://localhost:4007/...` which has no TLD — default validator rejected the URL and blocked the entire post submission |
+| `calendar.tsx` | `apps/frontend/src/components/launches/calendar.tsx` | Adds the **in-tile progress bar** (2px purple sweep while `state === 'QUEUE'`) and a **green flash** (1.8s pulse on the QUEUE→PUBLISHED transition) via `useRef`+`useEffect` |
+| `calendar.context.tsx` | `apps/frontend/src/components/launches/calendar.context.tsx` | Conditional SWR `refreshInterval`: 2.5s when any post is QUEUE, 1 hour otherwise. Applied to both calendar + list views |
+| `global.scss` | `apps/frontend/src/app/global.scss` | `@keyframes postizProgressSweep` + `@keyframes postizPublishedPulse` — the two CSS animations used by the in-tile progress UI |
 
 ## Compiled-JS hot-patches (described in docs, applied via `docker exec`)
 

@@ -74,13 +74,43 @@ posts: checkAllValid.map((post: any) => ({
 
 X / TikTok / etc. selected at the same time? They receive the regular `settings` object — the `carousel_name` is only injected for LinkedIn-flavored integrations.
 
-## Post-publish progress (planned, not yet shipped)
+## Post-publish progress (shipped)
 
-The first attempt at "see post progress after submit" was a large center-screen modal with a 4-item stepper. Rejected as too obtrusive. The next iteration — currently in design — surfaces the same information **inside each post tile in the calendar**:
+The first attempt was a large center-screen modal with a 4-item stepper after submit. Rejected as obtrusive and broken (its polling short-circuited on empty responses, so it got stuck on "Created"). Replaced with an **in-tile progress indicator** that lives inside each existing post tile in the calendar:
 
-- 2px animated stripe at the bottom of the tile, brand-purple, visible only when `state === 'QUEUE'`
-- Disappears the moment the post hits `PUBLISHED`
-- Error state already uses an existing red ring + tooltip
-- The calendar's existing SWR hook gets a conditional `refreshInterval` — polls every 2.5s when any post is in QUEUE, drops back to hourly when all posts are terminal
+### The visual flow
 
-This is the universal "indeterminate progress" pattern (Material / iOS / Notion) — zero new screens, no context switch, self-resolving.
+```
+state === 'QUEUE'                state === 'PUBLISHED' (just transitioned)
+┌─ Post tile ──────────┐          ┌─ Post tile ──────────┐
+│  [LinkedIn • 14:32]   │          │  [LinkedIn • 14:32]   │
+│  Securing UAV...      │   →     │  Securing UAV...      │
+│ ▓░░▓░░▓░░ ← purple    │          │ ▓▓▓▓▓▓▓▓▓ ← green     │
+└───────────────────────┘          └───────────────────────┘
+   1.4s sweep loop                    1.8s pulse then fades
+```
+
+### Pieces
+
+| Piece | Where | Behavior |
+|---|---|---|
+| **Purple sweep stripe** at tile bottom | `calendar.tsx` PostUI return | 2px high; rendered only when `state === 'QUEUE'`; uses `postizProgressSweep` keyframe in `global.scss` |
+| **Green published flash** at tile bottom | `calendar.tsx` PostUI return | 3px high; fires for 1.8 s when a tile transitions QUEUE → PUBLISHED; `postizPublishedPulse` keyframe fades it out |
+| **State-change detection** | `calendar.tsx` PostUI | `useRef` snapshot of previous state + `useEffect` watching for the transition |
+| **Self-driving SWR** | `calendar.context.tsx` | `refreshInterval` is now a function: returns `2500` (2.5s) if the data contains any `"state":"QUEUE"`, else `3600000` (1 hour). Same for the list view |
+
+### Why this works where the modal didn't
+
+| Issue with the modal | How the in-tile bar avoids it |
+|---|---|
+| Polling stopped when response was empty (`every` on empty array returns true) | The calendar's SWR keeps polling regardless — it's the same hook used to render the rest of the page; if it breaks, everything breaks |
+| User had to track an extra UI element on a different layer | Tile is the unit users already look at |
+| Modal blocked interaction with the rest of the app | Zero modal — calendar stays fully interactive while watching the bar |
+| Animation effort: 4 separate steppers to render, animate, color | One 2px bar with one CSS keyframe |
+| No positive confirmation when done | Green pulse explicitly says "✓ this just finished" |
+
+### Patch files
+
+- [`docs/patches/calendar.tsx`](patches/calendar.tsx) — adds the bar + flash, state-change effect, `useRef` import
+- [`docs/patches/calendar.context.tsx`](patches/calendar.context.tsx) — conditional `refreshInterval` for both calendar and list SWR
+- [`docs/patches/global.scss`](patches/global.scss) — `@keyframes postizProgressSweep` (1.4s left-to-right sweep) and `@keyframes postizPublishedPulse` (1.8s opacity fade-out)
