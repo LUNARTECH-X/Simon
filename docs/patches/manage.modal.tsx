@@ -413,7 +413,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           // PDF_TITLE_INJECTION — propagate the single global title to every LinkedIn channel
           settings: (() => {
             const baseSettings = { ...(post.settings || {}) };
-            const ident = (post?.integration?.identifier || '').toLowerCase();
+            const ident = (
+              post?.integration?.identifier ||
+              post?.integration?.providerIdentifier ||
+              ''
+            ).toLowerCase();
             const isLinkedIn = ident === 'linkedin' || ident === 'linkedin-page';
             if (
               isLinkedIn &&

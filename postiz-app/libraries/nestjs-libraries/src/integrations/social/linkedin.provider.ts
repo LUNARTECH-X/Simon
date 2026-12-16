@@ -282,8 +282,9 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     const sendUrlRequest = uploadInstructions?.[0]?.uploadUrl || uploadUrl;
     const finalOutput = video || image || document;
 
+    const chunkSize = isPdf ? Math.max(picture.length, 1) : 1024 * 1024 * 2;
     const etags = [];
-    for (let i = 0; i < picture.length; i += 1024 * 1024 * 2) {
+    for (let i = 0; i < picture.length; i += chunkSize) {
       const upload = await this.fetch(
         sendUrlRequest,
         {
@@ -298,7 +299,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
               ? { 'Content-Type': 'application/pdf' }
               : {}),
           },
-          body: picture.slice(i, i + 1024 * 1024 * 2),
+          body: picture.slice(i, i + chunkSize),
         },
         'linkedin',
         0,
@@ -479,9 +480,10 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
 
   private async prepareMediaBuffer(mediaUrl: string): Promise<Buffer> {
     const isVideo = hasExtension(mediaUrl, 'mp4');
+    const isPdf = this.isPdfPath(mediaUrl);
     const isGif = lookup(mediaUrl) === 'image/gif';
 
-    if (isVideo || isGif) {
+    if (isVideo || isPdf || isGif) {
       return Buffer.from(await readOrFetch(mediaUrl));
     }
 
@@ -491,9 +493,35 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       .toBuffer();
   }
 
+  private isPdfPath(path?: string): boolean {
+    return !!path?.toLowerCase().split('?')[0].endsWith('.pdf');
+  }
+
+  private getPdfMediaCount(post: PostDetails<LinkedinDto>): number {
+    return (post.media || []).filter((media) => this.isPdfPath(media?.path))
+      .length;
+  }
+
   private buildPostContent(isPdf: boolean, mediaIds: string[], pdfTitle?: string) {
     if (mediaIds.length === 0) {
       return {};
+    }
+
+    if (isPdf) {
+      if (mediaIds.length > 1) {
+        throw new Error(
+          'LinkedIn document posts support only one PDF attachment. Remove duplicate PDFs or create separate posts.'
+        );
+      }
+
+      return {
+        content: {
+          media: {
+            title: pdfTitle || 'slides',
+            id: mediaIds[0],
+          },
+        },
+      };
     }
 
     if (mediaIds.length === 1) {
@@ -651,6 +679,19 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     }
 
     const [processedFirstPost] = processedPostDetails;
+    const pdfMediaCount = this.getPdfMediaCount(processedFirstPost);
+
+    if (pdfMediaCount > 1) {
+      throw new Error(
+        'LinkedIn document posts support only one PDF attachment. Remove duplicate PDFs or create separate posts.'
+      );
+    }
+
+    if (pdfMediaCount === 1 && (processedFirstPost.media || []).length > 1) {
+      throw new Error(
+        'LinkedIn document posts cannot mix a PDF with other attachments. Use one PDF or create separate posts.'
+      );
+    }
 
     // Process and upload media for the first post only
     const uploadedMedia = await this.processMediaForPosts(
@@ -672,7 +713,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       processedFirstPost,
       mainPostMediaIds,
       type,
-      !!firstPost.settings?.post_as_images_carousel
+      pdfMediaCount > 0 || !!firstPost.settings?.post_as_images_carousel
     );
 
     // Return response for main post only

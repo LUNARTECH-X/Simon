@@ -58,6 +58,26 @@ If you only have the instant-approval products, LinkedIn silently grants 3 scope
 scopes = ['openid', 'profile', 'w_member_social'];
 ```
 
+**These two fixes live in the container's compiled JS, so a recreated container loses them** (it happened on 2026-12-03 when YouTube keys were added to `docker-compose.yaml`: LinkedIn sign-in went back to "Bummer, something went wrong", LinkedIn's `unauthorized_scope_error`). Put them back with:
+
+```bash
+bash docs/patches/apply-postiz-fixes.sh   # every fix in these docs
+bash docs/patches/reapply-linkedin-fix.sh # only the LinkedIn sign-in fix
+```
+
+### Company Pages: the LUNARTECH app (2026-12-04)
+
+Pages need `rw_organization_admin`, `w_organization_social` and `r_organization_social`. Our app **LUNARTECH** (`78ans8o0cpsbfk`) has the **Community Management API** approved (Development tier, since May 2026), which grants them plus `w_member_social` and `r_basicprofile`. LinkedIn only allows that product **alone** on an app, so this app has **no OpenID**: `openid`/`profile` are refused, and Postiz's `/v2/userinfo` calls fail.
+
+So with this app, `postiz-fixes.js` makes Postiz ask for:
+
+- LinkedIn (personal): `w_member_social, r_basicprofile`
+- LinkedIn Page: `w_member_social, r_basicprofile, rw_organization_admin, w_organization_social, r_organization_social`
+
+and reads the member's id, name and photo from `/v2/me?projection=(id,localizedFirstName,localizedLastName,vanityName,profilePicture(displayImage~:playableStreams))` instead of `/v2/userinfo`. The script picks this from `LINKEDIN_CLIENT_ID`; with the older **Dragonstone** app (`78k7bzuzcp8biy`, OpenID + Share on LinkedIn) it asks for `openid, profile, w_member_social` and leaves Pages alone. Both apps already list `http://localhost:4007/integrations/social/linkedin` and `…/linkedin-page` as redirect URLs.
+
+LinkedIn expects a Development-tier app to move up to Standard within 12 months (by about May 2027), which means sending LinkedIn a screen recording of the app in use.
+
 ## Trap 4: `prompt=none` is brittle for first-time auth
 
 Postiz's LinkedIn auth URL hardcodes `prompt=none`:

@@ -1,5 +1,18 @@
 # Source patches
 
+## After the container is recreated: one command
+
+Every fix below lives inside the `postiz` container, so a new container (any `docker compose up` after a change to `docker-compose.yaml`, or a new image) starts without them. That happened on 2026-12-03 and broke LinkedIn sign-in. Put everything back with:
+
+```bash
+bash docs/patches/apply-postiz-fixes.sh           # every fix that affects posting (seconds)
+bash docs/patches/apply-postiz-fixes.sh --screens # also try the screen changes (minutes)
+```
+
+It runs `postiz-fixes.js` (the compiled-JS fixes), installs poppler-utils, adds nginx's `listen 4007`, puts the LUNARTECH logo in place of Postiz's (`lunartech-logo.js` + `branding/lunartech-logo.png`, the only logo file used: sidebar icon, login logo, favicons, preview icon; originals kept as `public/*.postiz-orig` and compiled chunks in `/app/lunartech-logo-backup.tgz`), then restarts Postiz. Running it again changes nothing that is already fixed. `reapply-linkedin-fix.sh` does only the LinkedIn sign-in part.
+
+The screen files below (PDF title box, PDF thumbnails in the media library, in-tile progress bar) **cannot be rebuilt inside the current image** (v1.47.0, 2026-04-27): it ships without the frontend's own node_modules, so Turbopack fails on `next/font/google` and webpack fails collecting `/p/[id]`. `--screens` tries anyway and puts the old screens back when it fails. They need an image built from source with these files in place.
+
 Durable, source-level patches that survive a Postiz rebuild. Drop these into a fresh clone of Postiz and run `pnpm run build` — the patches will be baked into the build output.
 
 ## Files
@@ -32,6 +45,7 @@ These live inside `dist/` and get wiped on every backend build. Equivalent sourc
 | `.pdf` extension in `ValidUrlExtension` | `libraries/helpers/src/utils/valid.url.path.ts` | `docs/03-pdf-support.md` Layer 4 |
 | PDF thumbnail generation hook in `media.controller.ts` | `apps/backend/src/api/routes/media.controller.ts` | `docs/04-thumbnail-generation.md` |
 | `getMaxSize` PDF branch in custom validation pipe | `libraries/nestjs-libraries/src/upload/custom.upload.validation.ts` | `docs/03-pdf-support.md` Layer 2 |
+| X through OAuth 2.0 (only when `X_CLIENT_ID` is set): sign-in, token refresh, 401 → refresh, sign-in page reads `code`/`state` | `libraries/nestjs-libraries/src/integrations/social/x.provider.ts`, `apps/frontend/src/components/launches/continue.integration.tsx` | `docs/08-x-oauth2.md` |
 
 ## How to apply
 
@@ -60,3 +74,17 @@ docker exec postiz apt-get update && docker exec postiz apt-get install -y poppl
 ```
 
 The compiled-JS hot-patches are useful for **debugging without rebuilding** — apply them inside the running container with `docker exec` + `sed`/Python for fast iteration. They die on `pnpm build`, so once a change is stable, port it to the .ts file in `docs/patches/` and re-build.
+
+## Start-up watchdog (added 2026-12-06)
+
+`postiz-watchdog.ps1`, started without a window by `postiz-watchdog.vbs`, runs from the Windows scheduled task **Postiz Watchdog**: at sign-in and every 5 minutes after.
+
+- It waits for Docker and starts any stopped Postiz container with `docker start`. It never recreates a container, so the fixes above stay in place.
+- It waits for Temporal on port 7233.
+- It restarts only the stuck part inside the container (`pm2 restart backend`, `frontend` or `orchestrator`).
+- As a last resort it runs `docker restart postiz`, which keeps the container's files.
+- Its log is at `%LOCALAPPDATA%\PostizWatchdog\watchdog.log`. It writes only when it had to fix something.
+
+Why it exists: after a reboot on 2026-12-06, Temporal crash-looped nine times, and the backend started before Temporal was ready. The backend then hung with port 3000 closed: the page loaded, but nothing in it did.
+
+To remove it: `Unregister-ScheduledTask -TaskName 'Postiz Watchdog' -Confirm:$false`.
